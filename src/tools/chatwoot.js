@@ -183,6 +183,7 @@ const {
   guardarResultadoGuia
 } = require('../utils/busqueda_guiada');
 const { instruccionDelCliente } = require('../utils/notas_partida');
+const { instruccionesSiPideCotizar } = require('../utils/instrucciones_cotizar');
 
 // Tools que escriben observaciones en una partida del carrito
 const TOOLS_CON_NOTA = ['agregar_al_carrito', 'crear_nuevo_carrito', 'agregar_varios_articulos_al_carrito', 'crear_nuevo_carrito_con_varios_articulos', 'actualizar_articulo_del_carrito'];
@@ -651,6 +652,14 @@ async function procesarMensajeWebhook(webhookData) {
         '   =<clave> — Busca un artículo por clave exacta. Ej: =ABC123\n' +
         '   =ver_productos_con_existencia — Muestra solo productos con existencia disponible.\n' +
         '   =ver_productos_todos — Vuelve a mostrar todos los productos (con o sin existencia).';
+    } else {
+      // "cotizar", "hola, quiero cotizar?": instrucciones para quien no sabe cómo usar el bot,
+      // de la respuesta predefinida sobre cotizar si la cuenta tiene una (texto literal, sin GPT)
+      respuestaComandoSistema = await instruccionesSiPideCotizar(
+        messageContent,
+        (query) => buscarPredefinidas(webhookData.token, webhookData.account_id, query, { limit: 3, threshold: 0.4, compose: false }, webhookData.instance_url),
+        limpiarContenidoPredefinida
+      );
     }
 
     if (respuestaComandoSistema !== null) {
