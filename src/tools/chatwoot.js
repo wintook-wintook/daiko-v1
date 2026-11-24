@@ -15,6 +15,7 @@ const { openaiConfig, systemPrompt } = require('../config/openai_prompt');
 const { functionDefinitions, executeFunctionCall, TOOL_BUSCAR_NUMERO_PARTE_EXTERNO } = require('../tools/openai_tools');
 const {buscarcliente, buscarcliente2, crearProspecto, actualizarObservaciones, runWithCrmContext, setFiltroExistenciaContext} = require('../utils/crm');
 const { getApiData } = require('../utils/functions');
+const { instruccionesSiPideCotizar } = require('../utils/instrucciones_cotizar');
 let urlWA = process.env.CHATWOOT_URL; // 'https://app.chatzeus.com/';
 
 // Chatwoot puede enviar `instance_url` dentro del payload del webhook (URL de la
@@ -633,6 +634,14 @@ async function procesarMensajeWebhook(webhookData) {
         '   =<clave> — Busca un artículo por clave exacta. Ej: =ABC123\n' +
         '   =ver_productos_con_existencia — Muestra solo productos con existencia disponible.\n' +
         '   =ver_productos_todos — Vuelve a mostrar todos los productos (con o sin existencia).';
+    } else {
+      // "cotizar", "hola, quiero cotizar?": instrucciones para quien no sabe cómo usar el bot,
+      // de la respuesta predefinida sobre cotizar si la cuenta tiene una (texto literal, sin GPT)
+      respuestaComandoSistema = await instruccionesSiPideCotizar(
+        messageContent,
+        (query) => buscarPredefinidas(webhookData.token, webhookData.account_id, query, { limit: 3, threshold: 0.4, compose: false }, webhookData.instance_url),
+        limpiarContenidoPredefinida
+      );
     }
 
     if (respuestaComandoSistema !== null) {
