@@ -5,7 +5,8 @@
 // instrucciones fijas. Sin pasar por el clasificador ni por GPT.
 // Si trae algo más ("quiero cotizar 5 tornillos"), sigue el flujo normal.
 
-const { normalizarBasico } = require('./unidad_medida');
+// Sin dependencias de otros módulos de utils para poder pasarlo solo a master
+const ACENTOS = new RegExp('[' + String.fromCharCode(0x300) + '-' + String.fromCharCode(0x36f) + ']', 'g');
 
 // Saludos y cortesías que se quitan del principio y del final antes de comparar
 const CORTESIAS = [
@@ -58,7 +59,13 @@ function quitarCortesias(texto) {
 }
 
 function limpiarTexto(s) {
-  return normalizarBasico(s).replace(/[^A-Z0-9Ñ ]/g, ' ').replace(/\s+/g, ' ').trim();
+  return String(s === undefined || s === null ? '' : s)
+    .toUpperCase()
+    .normalize('NFD')
+    .replace(ACENTOS, '')
+    .replace(/[^A-Z0-9 ]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /**

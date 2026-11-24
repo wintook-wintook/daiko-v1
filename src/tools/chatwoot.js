@@ -15,6 +15,7 @@ const { openaiConfig, systemPrompt } = require('../config/openai_prompt');
 const { functionDefinitions, executeFunctionCall, TOOL_BUSCAR_NUMERO_PARTE_EXTERNO } = require('../tools/openai_tools');
 const {buscarcliente, buscarcliente2, crearProspecto, actualizarObservaciones, runWithCrmContext, setFiltroExistenciaContext, verCarrito} = require('../utils/crm');
 const { getApiData } = require('../utils/functions');
+const { instruccionesSiPideCotizar } = require('../utils/instrucciones_cotizar');
 let urlWA = process.env.CHATWOOT_URL; // 'https://app.chatzeus.com/';
 
 // Chatwoot puede enviar `instance_url` dentro del payload del webhook (URL de la
@@ -183,7 +184,6 @@ const {
   guardarResultadoGuia
 } = require('../utils/busqueda_guiada');
 const { instruccionDelCliente } = require('../utils/notas_partida');
-const { instruccionesSiPideCotizar } = require('../utils/instrucciones_cotizar');
 
 // Tools que escriben observaciones en una partida del carrito
 const TOOLS_CON_NOTA = ['agregar_al_carrito', 'crear_nuevo_carrito', 'agregar_varios_articulos_al_carrito', 'crear_nuevo_carrito_con_varios_articulos', 'actualizar_articulo_del_carrito'];
