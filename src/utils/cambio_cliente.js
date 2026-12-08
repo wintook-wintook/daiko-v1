@@ -24,18 +24,23 @@ function limpiarTexto(s) {
 }
 
 const CORTESIA = '(?:(?:QUIERO|QUISIERA|PUEDES|PODRIAS|POR FAVOR|FAVOR DE|AHORA|OYE|AYUDAME A|NECESITO|MEJOR|ENTONCES|NO) )*';
-const VERBOS = '(?:CAMBIA|CAMBIAR|CAMBIALA|CAMBIALO|PASA|PASAR|PASALA|PASALO|PASAMELA|MUEVE|MOVER|MUEVELA|MUEVELO|TRANSFIERE|TRANSFERIR|TRANSFIERELA|ASIGNA|ASIGNAR|ASIGNALA|ASIGNALO)';
+const VERBOS = '(?:CAMBIA|CAMBIAR|CAMBIALA|CAMBIALO|CAMBIALE|PASA|PASAR|PASALA|PASALO|PASAMELA|MUEVE|MOVER|MUEVELA|MUEVELO|TRANSFIERE|TRANSFERIR|TRANSFIERELA|ASIGNA|ASIGNAR|ASIGNALA|ASIGNALO)';
 
 // "cambia la cotización a López", "pasa el carrito al cliente Abarrotes Mary",
-// "cambia el cliente de la cotización a López", "cambiar cliente"
+// "cambia el cliente de la cotización a López", "cambia el carrito de cliente",
+// "cámbiale el cliente al carrito", "cambiar cliente"
 const PEDIDO_CON_OBJETO = new RegExp(
   '^' + CORTESIA + VERBOS +
   '(?: (?:LA|EL|ESTA|ESTE|MI|TU))? (COTIZACION|CARRITO|CLIENTE)' +
-  '(?: (?:DE LA COTIZACION|DEL CARRITO|DE LA|DEL))?' +
-  '(?: (?:A|AL|PARA|CON)(?: (?:EL|LA))?( CLIENTE)? (.+))?$'
+  '(?: (?:DE LA COTIZACION|DE ESTA COTIZACION|DEL CARRITO|DE ESTE CARRITO|AL CARRITO|A LA COTIZACION|DE CLIENTE|DE LA|DEL))?' +
+  '(?: (?:A|AL|PARA|CON)(?: (?:EL|LA))?(?: CLIENTE)? (.+))?$'
 );
-// "cambiar de cliente", "cambio de cliente", "otro cliente"
-const PEDIDO_SIN_NOMBRE = new RegExp('^' + CORTESIA + '(?:(?:CAMBIAR|CAMBIA|CAMBIO|CAMBIEMOS) (?:DE )?CLIENTE|(?:TRABAJAR CON |USAR )?OTRO CLIENTE)$');
+// "cambiar de cliente", "cambio de cliente", "cambia de cliente el carrito", "otro cliente"
+const PEDIDO_SIN_NOMBRE = new RegExp(
+  '^' + CORTESIA + '(?:(?:CAMBIAR|CAMBIA|CAMBIO|CAMBIEMOS) (?:DE )?CLIENTE' +
+  '(?: (?:A |DE )?(?:LA COTIZACION|EL CARRITO|ESTA COTIZACION|ESTE CARRITO|AL CARRITO))?' +
+  '|(?:TRABAJAR CON |USAR )?OTRO CLIENTE)$'
+);
 
 // "pasa el carrito a pedido" no es un cliente
 const NO_SON_CLIENTES = ['PEDIDO', 'ORDEN', 'VENTA', 'FACTURA', 'PDF', 'NOTA', 'REMISION', 'COTIZACION', 'CARRITO', 'OTRO', 'OTRA'];
@@ -51,16 +56,17 @@ function pidioCambio(mensaje) {
 
   const m = texto.match(PEDIDO_CON_OBJETO);
   if (!m) return null;
-  const [, objeto, palabraCliente, resto] = m;
+  const [, , resto] = m;
   let nombre = resto ? resto.trim() : null;
+  // "cambia el carrito" sin más puede ser cambiar de carrito: sin la palabra "cliente" hace falta el nombre
+  const mencionaCliente = /(^| )CLIENTE( |$)/.test(texto);
 
   // "pasa la cotización a otro cliente": sí es el pedido, sólo falta el nombre
   if (nombre && /^OTRO( CLIENTE)?$/.test(nombre)) return { nombre: null };
   if (nombre && NO_SON_CLIENTES.includes(nombre.split(' ')[0])) return null;
   // "pasa el carrito a 5502" es otro carrito; un ID de cliente lleva la palabra "cliente"
-  if (nombre && /^\d+$/.test(nombre) && objeto !== 'CLIENTE' && !palabraCliente) return null;
-  // "cambia el carrito" o "cambia la cotización" sin decir a quién: puede ser cambiar de carrito
-  if (!nombre && objeto !== 'CLIENTE') return null;
+  if (nombre && /^\d+$/.test(nombre) && !mencionaCliente) return null;
+  if (!nombre && !mencionaCliente) return null;
 
   return { nombre };
 }
@@ -77,12 +83,24 @@ function respuestaSiNo(mensaje) {
 
 const ORDINALES = ['PRIMERO', 'SEGUNDO', 'TERCERO', 'CUARTO', 'QUINTO', 'SEXTO', 'SEPTIMO', 'OCTAVO', 'NOVENO', 'DECIMO'];
 
-// "2", "el segundo", "opción 2", "ID 1234" o parte del nombre si sólo coincide uno
-function elegirOpcion(mensaje, opciones) {
-  const texto = limpiarTexto(mensaje)
-    .replace(/^(?:(?:EL|LA|LO|CON|NUMERO|OPCION|ID|CLIENTE|ES) )+/, '')
-    .replace(/ (?:POR FAVOR|GRACIAS)$/, '')
+function textoDeEleccion(mensaje) {
+  return limpiarTexto(mensaje)
+    .replace(/^(?:(?:EL|LA|LO|AL|A|CON|PARA|NUMERO|OPCION|ID|CLIENTE|ES|QUIERO|DAME) )+/, '')
+    .replace(/ (?:POR FAVOR|GRACIAS|DE LA LISTA|CLIENTE|OPCION)$/, '')
     .trim();
+}
+
+// PRIMERO, PRIMER, PRIMERA (y "la última")
+function posicionOrdinal(texto, total) {
+  const i = ORDINALES.findIndex(function (o) { return texto === o || texto === o.slice(0, -1) || texto === o.slice(0, -1) + 'A'; });
+  if (i >= 0) return i;
+  if (texto === 'ULTIMO' || texto === 'ULTIMA') return total - 1;
+  return -1;
+}
+
+// "2", "el segundo", "al segundo", "la primera", "opción 2", "ID 1234" o parte del nombre si sólo coincide uno
+function elegirOpcion(mensaje, opciones) {
+  const texto = textoDeEleccion(mensaje);
   if (!texto) return null;
 
   if (/^\d+$/.test(texto)) {
@@ -91,21 +109,32 @@ function elegirOpcion(mensaje, opciones) {
     return opciones.find(function (o) { return String(o.CLIENTE_ID) === texto; }) || null;
   }
 
-  const ordinal = ORDINALES.findIndex(function (o) { return texto === o || texto === o.slice(0, -1); });
-  if (ordinal >= 0) return opciones[ordinal] || null;
-  if (texto === 'ULTIMO') return opciones[opciones.length - 1];
+  const posicion = posicionOrdinal(texto, opciones.length);
+  if (posicion >= 0) return opciones[posicion] || null;
 
   if (texto.length < 3) return null;
   const coinciden = opciones.filter(function (o) { return limpiarTexto(o.NOMBRE).includes(texto); });
   return coinciden.length === 1 ? coinciden[0] : null;
 }
 
+// "el quinto" con 3 opciones o "7": quiso elegir de la lista y no coincide. No se suelta a
+// GPT, que tomaría el ID de la lista vieja del historial (log 07dic: "al segundo" → carrito 621)
+function intentoDeEleccion(mensaje, total) {
+  const texto = textoDeEleccion(mensaje);
+  return /^\d+$/.test(texto) || posicionOrdinal(texto, total) >= 0;
+}
+
 function nombreCliente(c) {
   return (c && (c.NOMBRE || ('ID ' + c.CLIENTE_ID))) || 'el cliente actual';
 }
 
+// El CRM manda CLI_PRO con espacios: 'P   '
+function esProspecto(c) {
+  return Boolean(c) && String(c.CLI_PRO || '').trim() === 'P';
+}
+
 function etiquetaCliente(c) {
-  return nombreCliente(c) + (c && c.CLI_PRO === 'P' ? ' (prospecto)' : '');
+  return nombreCliente(c) + (esProspecto(c) ? ' (prospecto)' : '');
 }
 
 function laCotizacion(folio) {
@@ -114,7 +143,7 @@ function laCotizacion(folio) {
 
 // Sólo lo necesario para trabajar con el cliente (buscarcliente2 usa CLIENTE_ID, MONEDA_ID y VENDEDOR_ID)
 function resumenCliente(c) {
-  return { CLIENTE_ID: c.CLIENTE_ID, NOMBRE: c.NOMBRE, CLI_PRO: c.CLI_PRO, MONEDA_ID: c.MONEDA_ID, VENDEDOR_ID: c.VENDEDOR_ID };
+  return { CLIENTE_ID: c.CLIENTE_ID, NOMBRE: c.NOMBRE, CLI_PRO: String(c.CLI_PRO || '').trim(), MONEDA_ID: c.MONEDA_ID, VENDEDOR_ID: c.VENDEDOR_ID };
 }
 
 function preguntarNombre(contexto) {
@@ -267,8 +296,13 @@ async function continuarCambio(estado, mensaje, contexto, deps) {
 
   if (estado.paso === 'elegir') {
     if (siNo === 'no') return { texto: 'Listo, no cambié el cliente.', estado: null };
-    const elegido = elegirOpcion(mensaje, estado.opciones || []);
-    return elegido ? siguientePasoCon(elegido, contexto, deps) : null;
+    const opciones = estado.opciones || [];
+    const elegido = elegirOpcion(mensaje, opciones);
+    if (elegido) return siguientePasoCon(elegido, contexto, deps);
+    if (intentoDeEleccion(mensaje, opciones.length)) {
+      return { texto: `No encontré esa opción en la lista. Responde con un número del 1 al ${opciones.length}.`, estado };
+    }
+    return null;
   }
 
   // Si mientras tanto se perdió el carrito, no hay cotización que cambiar

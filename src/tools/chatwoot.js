@@ -853,7 +853,7 @@ async function procesarMensajeWebhook(webhookData) {
         if (estadoCambio) resultadoCambio = await continuarCambio(estadoCambio, messageContent, contextoCambio, depsCambio);
         if (!resultadoCambio) {
           if (estadoCambio) {
-            console.log('👥 La respuesta no es para el cambio de cliente: se cancela y sigue el flujo normal');
+            console.log(`👥 "${messageContent}" no es respuesta para el cambio de cliente (paso ${estadoCambio.paso}): se cancela y sigue el flujo normal`);
             await userContext.clearCambioCliente();
           }
           const pedidoCambio = pidioCambio(messageContent);
@@ -870,6 +870,7 @@ async function procesarMensajeWebhook(webhookData) {
       }
 
       if (resultadoCambio) {
+        console.log(`👥 Cambio de cliente: "${messageContent}" → ${resultadoCambio.estado ? 'paso ' + resultadoCambio.estado.paso : 'terminado'}\n${resultadoCambio.texto}`);
         if (resultadoCambio.estado) await userContext.setCambioCliente(resultadoCambio.estado);
         else await userContext.clearCambioCliente();
         const respuestaCambio = await appendCarritoFooter(resultadoCambio.texto, userContext);
