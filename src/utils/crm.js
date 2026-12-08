@@ -1311,9 +1311,11 @@ async function buscarClientesPorNombre(nombre) {
   try {
     const response = await getApiData(config);
     const clientes = response.data;
-    const nombreUpper = nombre.toUpperCase();
+    // Sin acentos: "lopez" debe encontrar a "LÓPEZ"
+    const sinAcentos = function(s) { return String(s || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
+    const nombreUpper = sinAcentos(nombre);
     const filtrados = clientes.filter(function(c) {
-      return c.NOMBRE && c.NOMBRE.toUpperCase().indexOf(nombreUpper) !== -1;
+      return c.NOMBRE && sinAcentos(c.NOMBRE).indexOf(nombreUpper) !== -1;
     }).slice(0, 10);
     return {
       success: true,
@@ -1383,6 +1385,30 @@ async function buscarClientePorIdLocal(id) {
   }
 }
 
+// Cambia el cliente de un carrito conservando carrito_id, folio y partidas; el CRM
+// recalcula los precios con los del cliente nuevo. Todo o nada: si algún artículo queda
+// sin precio no cambia nada y regresa articulos_sin_precio
+// (claudedev/api_daiko_cambiar_cliente.md).
+async function cambiarClienteCarrito(carritoId, clienteId) {
+  const data = JSON.stringify({ cliente_id: parseInt(clienteId, 10) });
+  const config = getConfigApiDaiko(`cart/${carritoId}/changeCustomer`, data, 2);
+  try {
+    const response = await getApiData(config);
+    if (response.data && response.data.error === true) {
+      return {
+        success: false,
+        message: response.data.message,
+        articulosSinPrecio: Array.isArray(response.data.articulos_sin_precio) ? response.data.articulos_sin_precio : [],
+        preserveCurrentCart: true
+      };
+    }
+    return { success: true, data: response.data, preserveCurrentCart: true };
+  } catch (error) {
+    console.error('Error cambiarClienteCarrito:', error.message);
+    return evalError(error, 'Error al cambiar el cliente del carrito: ');
+  }
+}
+
 async function crearProspecto(url_crm_, token_, datos) {
   Object.assign(getContext(), { url_crm_zeus: url_crm_, api_access_token: token_ });
   const data = JSON.stringify({
@@ -1427,6 +1453,7 @@ module.exports = {
   consultarAtributoProducto,
   buscarClientesPorNombre,
   buscarClientePorIdLocal,
+  cambiarClienteCarrito,
   buscarCliente,
   getBalanceDue,
   getStockArticle,

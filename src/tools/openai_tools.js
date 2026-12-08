@@ -1847,5 +1847,6 @@ async function executeFunctionCall(name, args, userId, accountId = 0, turnoId = 
   module.exports = {
     functionDefinitions,
     executeFunctionCall,
-    TOOL_BUSCAR_NUMERO_PARTE_EXTERNO
+    TOOL_BUSCAR_NUMERO_PARTE_EXTERNO,
+    formatearCarritoTexto
   };

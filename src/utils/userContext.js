@@ -495,6 +495,7 @@ console.log({obj: "UserContext", contextStr});
     pipeline.hset(this.key, 'guia_anterior', '');
     pipeline.hset(this.key, 'modo_vendedor', 'false');
     pipeline.hset(this.key, 'cliente_vendedor', '');
+    pipeline.hset(this.key, 'cambio_cliente', '');
     pipeline.hset(this.key, 'modo_refacciones', 'false');
     pipeline.hset(this.key, 'filtro_existencia', 'false');
 
@@ -675,9 +676,29 @@ console.log({obj: "UserContext", contextStr});
   }
 
   async clearModoVendedor() {
-    await redis.hdel(this.key, 'modo_vendedor', 'cliente_vendedor', 'cliente');
+    await redis.hdel(this.key, 'modo_vendedor', 'cliente_vendedor', 'cliente', 'cambio_cliente');
     await redis.hset(this.key, 'carrito_id', '');
     await redis.hset(this.key, 'folio', '');
+  }
+
+  // Pasar la cotización a otro cliente en modo vendedor (ver cambio_cliente.js)
+  async getCambioCliente() {
+    const data = await redis.hget(this.key, 'cambio_cliente');
+    if (!data) return null;
+    try {
+      return JSON.parse(data);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async setCambioCliente(estado) {
+    await redis.hset(this.key, 'cambio_cliente', JSON.stringify(estado));
+    await redis.expire(this.key, this.ttl);
+  }
+
+  async clearCambioCliente() {
+    await redis.hdel(this.key, 'cambio_cliente');
   }
 
   // ============================================================

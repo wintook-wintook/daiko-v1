@@ -16,6 +16,9 @@ const { functionDefinitions, executeFunctionCall, TOOL_BUSCAR_NUMERO_PARTE_EXTER
 const {buscarcliente, buscarcliente2, crearProspecto, actualizarObservaciones, runWithCrmContext, setFiltroExistenciaContext, verCarrito} = require('../utils/crm');
 const { getApiData } = require('../utils/functions');
 const { instruccionesSiPideCotizar } = require('../utils/instrucciones_cotizar');
+const { buscarClientesPorNombre, buscarClientePorIdLocal, cambiarClienteCarrito, agregarAlCarrito } = require('../utils/crm');
+const { formatearCarritoTexto } = require('../tools/openai_tools');
+const { pidioCambio, iniciarCambio, continuarCambio } = require('../utils/cambio_cliente');
 let urlWA = process.env.CHATWOOT_URL; // 'https://app.chatzeus.com/';
 
 // Chatwoot puede enviar `instance_url` dentro del payload del webhook (URL de la
@@ -815,6 +818,68 @@ async function procesarMensajeWebhook(webhookData) {
         data: { conversationId, response: '¿Cuál es el nombre de la organización?', fileName: '', userId, senderName, originalMessage: messageContent },
         message: 'Mensaje procesado correctamente'
       };
+    }
+
+    // ============================================================
+    // MODO VENDEDOR: pasar la cotización a otro cliente ("cambia la cotización a López")
+    // Lo maneja el código con el estado en Redis: GPT no elige a qué cliente se pasa.
+    // cliente_vendedor sólo existe en modo vendedor con un cliente ya elegido.
+    // ============================================================
+    const clienteVendedorActual = await userContext.getClienteVendedor();
+    const esComandoCambio = /^[\/=?@]/.test((messageContent || '').trim());
+
+    if (clienteVendedorActual && clienteVendedorActual.CLIENTE_ID && messageContent && !esComandoCambio && !imagenAdjunta && !excelAdjunto) {
+      const contextoCambio = {
+        carritoId: await userContext.getCarrito(),
+        folio: await userContext.getFolio(),
+        clienteActual: clienteVendedorActual
+      };
+      const depsCambio = {
+        buscarClientes: buscarClientesPorNombre,
+        buscarClientePorId: async (id) => {
+          const cliente = await buscarClientePorIdLocal(id);
+          return { success: true, data: cliente ? [cliente] : [] };
+        },
+        cambiarCliente: cambiarClienteCarrito,
+        quitarArticulo: (carritoId, articuloId, unidades) => agregarAlCarrito(articuloId, unidades, carritoId, 'remove'),
+        verCarrito,
+        formatearCarrito: formatearCarritoTexto,
+        guardarCliente: (cliente) => userContext.setClienteVendedor(cliente)
+      };
+
+      let resultadoCambio = null;
+      try {
+        const estadoCambio = await userContext.getCambioCliente();
+        if (estadoCambio) resultadoCambio = await continuarCambio(estadoCambio, messageContent, contextoCambio, depsCambio);
+        if (!resultadoCambio) {
+          if (estadoCambio) {
+            console.log('👥 La respuesta no es para el cambio de cliente: se cancela y sigue el flujo normal');
+            await userContext.clearCambioCliente();
+          }
+          const pedidoCambio = pidioCambio(messageContent);
+          if (pedidoCambio) {
+            console.log(`👥 Cambio de cliente pedido (${pedidoCambio.nombre || 'sin nombre'}), carrito ${contextoCambio.carritoId || 'ninguno'}`);
+            resultadoCambio = await iniciarCambio(pedidoCambio, contextoCambio, depsCambio);
+          }
+        }
+      } catch (errorCambio) {
+        // El mensaje sí era para este flujo: mandarlo a GPT haría que contestara un "sí" suelto
+        console.error('❌ Error en el cambio de cliente:', errorCambio.message);
+        await userContext.clearCambioCliente().catch(() => {});
+        resultadoCambio = { texto: 'Tuve un problema al cambiar el cliente. Intenta de nuevo en unos minutos.', estado: null };
+      }
+
+      if (resultadoCambio) {
+        if (resultadoCambio.estado) await userContext.setCambioCliente(resultadoCambio.estado);
+        else await userContext.clearCambioCliente();
+        const respuestaCambio = await appendCarritoFooter(resultadoCambio.texto, userContext);
+        toggleTyping(webhookData.token, webhookData.account_id, webhookData.conversation_id, 'off', webhookData.instance_url);
+        return {
+          success: true,
+          data: { conversationId, response: respuestaCambio, fileName: '', userId, senderName, originalMessage: messageContent },
+          message: 'Mensaje procesado correctamente'
+        };
+      }
     }
 
     // ============================================================
