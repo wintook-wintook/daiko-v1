@@ -844,7 +844,9 @@ async function procesarMensajeWebhook(webhookData) {
         quitarArticulo: (carritoId, articuloId, unidades) => agregarAlCarrito(articuloId, unidades, carritoId, 'remove'),
         verCarrito,
         formatearCarrito: formatearCarritoTexto,
-        guardarCliente: (cliente) => userContext.setClienteVendedor(cliente)
+        guardarCliente: (cliente) => userContext.setClienteVendedor(cliente),
+        // "Cambiar de cliente" sin pasar la cotización: el carrito activo es del cliente anterior
+        soltarCarrito: () => userContext.setCarrito('', '')
       };
 
       let resultadoCambio = null;
