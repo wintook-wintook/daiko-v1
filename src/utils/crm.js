@@ -1054,7 +1054,7 @@ async function generarPdf(carrito_id) {
   }
 
   let {data} = await verCarrito(carrito_id);
-  let title = 'Error al generar el PDF, el folio del carrito no existe. ';
+  let title = 'Error al generar el PDF: el CRM no pudo leer el carrito. ';
   evalError(data, title);
   if (data.error && data.error === true) {
     return data;

@@ -1207,6 +1207,16 @@ async function procesarMensajeWebhook(webhookData) {
           forzarBusqueda = true;
         }
 
+        // Con carrito activo, "agregar" es CARRITO_MODIFICAR: la ruta CARRITO_CREAR no trae
+        // agregar_al_carrito y GPT terminaba diciendo "Agregué..." sin llamar ninguna tool.
+        // Se respeta "en otro carrito" (nuevo_carrito_con_productos).
+        if (clasificacion.accion === 'CARRITO_CREAR'
+            && contextoClasificador.carritoId
+            && clasificacion.sub_accion !== 'nuevo_carrito_con_productos') {
+          console.log(`🧭 CARRITO_CREAR → CARRITO_MODIFICAR: ya hay carrito activo (${contextoClasificador.carritoId})`);
+          clasificacion.accion = 'CARRITO_MODIFICAR';
+        }
+
         // PASO 1.5: Resolver referencias ("el primero", "el segundo")
         if (clasificacion.parametros && contextoClasificador.ultimaBusqueda) {
           const ultimosResultados = await userContext.getUltimosResultados

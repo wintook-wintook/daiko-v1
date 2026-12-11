@@ -236,17 +236,38 @@ function extraerReferenciasConCantidad(texto) {
  * @param {array} productosMostrados - Lista de productos
  * @returns {object} - Parámetros con referencias resueltas
  */
+const PALABRAS_VACIAS_NOMBRE = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'un', 'una', 'unos', 'unas', 'con', 'para', 'y']);
+
+function tokensNombre(texto) {
+  return String(texto || '')
+    .toLowerCase()
+    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .split(/[^a-z0-9ñ]+/)
+    .filter(t => t && !PALABRAS_VACIAS_NOMBRE.has(t))
+    .map(t => (t.length > 4 ? t.replace(/(es|s)$/, '') : t));
+}
+
+/**
+ * El texto nombra a este producto solo si TODAS sus palabras significativas están en el
+ * nombre. Antes bastaba con que la primera palabra del nombre apareciera en el texto, y
+ * "tenis nike air force" se resolvía como "Tenis Dunlop 27".
+ */
+function textoNombraProducto(texto, producto) {
+  const nombre = (producto.NOMBRE || producto.DESCRIPCION || '').toLowerCase();
+  if (nombre.includes(String(texto).toLowerCase())) return true;
+  const tokensTexto = tokensNombre(texto);
+  if (tokensTexto.length === 0) return false;
+  const tokensProd = tokensNombre(nombre);
+  return tokensTexto.every(t => tokensProd.some(p => p === t || p.startsWith(t)));
+}
+
 function resolverParametrosClasificador(parametros, productosMostrados) {
   const resultado = { ...parametros };
 
   // Si hay texto_busqueda, verificar si coincide con algún producto mostrado
   // Si NO coincide, NO resolver referencia (dejar que GPT busque el producto)
   if (parametros.texto_busqueda && productosMostrados && productosMostrados.length > 0) {
-    const textoBusqueda = parametros.texto_busqueda.toLowerCase();
-    const productoCoincide = productosMostrados.find(p => {
-      const nombre = (p.NOMBRE || p.DESCRIPCION || '').toLowerCase();
-      return nombre.includes(textoBusqueda) || textoBusqueda.includes(nombre.split(' ')[0]);
-    });
+    const productoCoincide = productosMostrados.find(p => textoNombraProducto(parametros.texto_busqueda, p));
 
     if (!productoCoincide) {
       console.log(`   ⚠️ texto_busqueda "${parametros.texto_busqueda}" NO coincide con productos mostrados - NO resolver referencia`);
@@ -270,10 +291,7 @@ function resolverParametrosClasificador(parametros, productosMostrados) {
     const esOrdinal = REFERENCIAS_A_INDICE.hasOwnProperty(refNorm) || /^\d+$/.test(refNorm);
 
     if (!esOrdinal) {
-      const productoNombre = productosMostrados.find(p => {
-        const nombre = (p.NOMBRE || p.DESCRIPCION || '').toLowerCase();
-        return nombre.includes(refNorm) || refNorm.includes(nombre.split(' ')[0]);
-      });
+      const productoNombre = productosMostrados.find(p => textoNombraProducto(refNorm, p));
       if (productoNombre) {
         console.log(`   ✅ Resuelto por nombre de referencia: "${parametros.referencia}" → ID: ${productoNombre.ARTICULO_ID}`);
         resultado.articulo_id = productoNombre.ARTICULO_ID;
